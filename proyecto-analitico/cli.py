@@ -5,6 +5,7 @@ Uso:
     python cli.py cargar
     python cli.py entrenar --registrar
     python cli.py validar
+    python cli.py monitorear-drift
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from fintech.models.train import (
     entrenar_modelo_base,
     recall_a_fpr_objetivo,
 )
+from fintech.monitoring.drift import evaluar_drift, guardar_reporte_html
 from fintech.validation.checks import (
     verificar_cobertura_madrugada,
     verificar_mejora_vs_regla_manual,
@@ -91,6 +93,31 @@ def validar(config_path: Path = typer.Option(RUTA_CONFIG_DEFAULT, "--config")) -
     }
     typer.echo(f"Validación completa: {resultado}")
     return resultado
+
+
+@app.command("monitorear-drift")
+def monitorear_drift(
+    guardar_html: Optional[Path] = typer.Option(None),
+    config_path: Path = typer.Option(RUTA_CONFIG_DEFAULT, "--config"),
+) -> dict:
+    """Corre Evidently comparando la primera vs. segunda mitad de los 14 días."""
+    config = cargar_config(config_path)
+    df = cargar_transacciones(config)
+    df_canal = filtrar_canal_objetivo(df, config)
+    df_referencia, df_actual = dividir_temporalmente(df_canal)
+
+    resultado = evaluar_drift(df_referencia, df_actual, config)
+    if guardar_html:
+        ruta = guardar_reporte_html(resultado["reporte"], guardar_html)
+        typer.echo(f"Reporte guardado en {ruta}")
+
+    resumen = {
+        "share_of_drifted_columns": resultado["share_of_drifted_columns"],
+        "dataset_drift_detectado": resultado["dataset_drift_detectado"],
+        "alerta_disparada": resultado["alerta_disparada"],
+    }
+    typer.echo(resumen)
+    return resumen
 
 
 if __name__ == "__main__":
