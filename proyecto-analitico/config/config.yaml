@@ -1,0 +1,68 @@
+# Configuración del proyecto analítico del Caso C (fintech).
+# Nada de lo que hay aquí debe vivir hardcodeado en el código.
+
+warehouse:
+  host_env: WAREHOUSE_HOST
+  port_env: WAREHOUSE_PORT
+  db_env: WAREHOUSE_DB_NAME
+  password_env: DATA_SCIENTIST_FINTECH_PASSWORD
+  usuario: data_scientist_fintech
+  host_default: localhost
+  port_default: "5433"
+  db_default: dw_curso_mlops
+  esquema: curated_fintech
+  tabla: transacciones_features
+
+alcance:
+  # Sprint 2 del caso: el sistema automatizado se acota al canal de
+  # mayor riesgo concentrado (Exhibit 2), no a todas las transacciones.
+  canal_objetivo: api_terceros
+
+features:
+  columna_objetivo: es_fraude
+  # Las 9 categorías reales del generador (ver
+  # datasets-sinteticos/fraude-fintech/generar_dataset_fraude_fintech.py,
+  # CATEGORIAS_COMERCIO) -- fijas aquí, no inferidas de los datos de cada
+  # corrida, para que las columnas dummy de una fila nueva en scoring
+  # sean siempre las mismas que vio el modelo al entrenar (evita el tipo
+  # de *training/serving skew* que una categoría ausente/nueva en un
+  # batch pequeño produciría con un pd.get_dummies sin categorías fijas).
+  categorias_comercio:
+    - supermercado
+    - restaurante
+    - electronica
+    - viajes
+    - suscripciones
+    - transferencia_p2p
+    - retiro_cajero
+    - servicios
+    - entretenimiento
+
+modelos:
+  estrategia_c_api_terceros:
+    tipo: random_forest
+    parametros: {n_estimators: 300, max_depth: 6, class_weight: balanced, random_state: 42}
+  nombre_registro_mlflow: deteccion-fraude-api-terceros
+  experimento_mlflow: fraude-fintech-proyecto-analitico
+  tracking_uri_default: "sqlite:///mlflow.db"
+
+validacion:
+  # Línea base cuantificada de la regla manual vigente (Exhibit 4 de
+  # caso.md): monto > p95 + país distinto de residencia.
+  baseline_regla_manual:
+    recall: 0.01
+    precision: 0.019
+  # FPR objetivo al que el CTO fija el recall mínimo aceptable (Sprint 2,
+  # "Tu decisión doble"). 5% es un punto de partida razonable para
+  # comparar contra la regla manual -- puedes ajustarlo si tu propio
+  # análisis del Sprint 1 sugiere otro valor.
+  fpr_objetivo: 0.05
+  recall_minimo_a_fpr_objetivo: 0.05
+  # Franja horaria que Sprint 2 exige validar explícitamente (Exhibit 3):
+  # el modelo debe mejorar la detección de madrugada, no solo el
+  # promedio agregado.
+  hora_madrugada_inicio: 0
+  hora_madrugada_fin: 5
+
+monitoreo:
+  drift_share_umbral: 0.3
